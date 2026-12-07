@@ -40,10 +40,17 @@ jobs:
         run: |
           cmake -S . -B build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
-            -DBUILD_SHARED_LIBS=ON \
-            -DGGML_BACKEND_DL=ON \
-            -DGGML_CPU_ALL_VARIANTS=ON \
+            -DBUILD_SHARED_LIBS=OFF \
+            -DGGML_STATIC=ON \
+            -DGGML_BACKEND_DL=OFF \
+            -DGGML_CPU_ALL_VARIANTS=OFF \
             -DGGML_NATIVE=OFF \
+            -DGGML_SSE42=ON \
+            -DGGML_AVX=ON \
+            -DGGML_F16C=ON \
+            -DGGML_FMA=ON \
+            -DGGML_AVX2=ON \
+            -DGGML_BMI2=ON \
             -DGGML_OPENMP=OFF \
             -DGGML_RPC=ON \
             -DLLAMA_BUILD_EXAMPLES=OFF \
@@ -54,8 +61,7 @@ jobs:
             -DLLAMA_BUILD_LIBRESSL=ON \
             -DCMAKE_C_FLAGS="-D_WIN32_WINNT=0x0601 -DWINVER=0x0601 -DNTDDI_VERSION=0x06010000" \
             -DCMAKE_CXX_FLAGS="-D_WIN32_WINNT=0x0601 -DWINVER=0x0601 -DNTDDI_VERSION=0x06010000" \
-            -DCMAKE_EXE_LINKER_FLAGS="-static -static-libgcc -static-libstdc++" \
-            -DCMAKE_SHARED_LINKER_FLAGS="-static -static-libgcc -static-libstdc++"
+            -DCMAKE_EXE_LINKER_FLAGS="-static -static-libgcc -static-libstdc++"
           cmake --build build --parallel $(nproc)
 
       - name: Verify Windows 7 PE Imports
@@ -145,7 +151,7 @@ jobs:
         shell: cmd
         run: |
           copy LICENSE .\build\bin\LICENSE
-          7z a -snl llama-bin-win7-x64.zip .\build\bin\*.exe .\build\bin\*.dll .\build\bin\LICENSE
+          7z a -snl llama-bin-win7-x64.zip .\build\bin\*.exe .\build\bin\LICENSE
 
       - name: Upload Artifacts
         uses: actions/upload-artifact@v7
