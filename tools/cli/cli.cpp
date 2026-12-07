@@ -1,6 +1,7 @@
 #include "arg.h"
 #include "common.h"
 #include "log.h"
+#include "win32-diag.h"
 
 #include "cli-context.h"
 
@@ -37,10 +38,12 @@ int llama_cli(int argc, char ** argv) {
 
     common_init();
 
+    win32_diag_checkpoint("cli: common_params_parse");
     if (!common_params_parse(argc, argv, params, LLAMA_EXAMPLE_CLI)) {
         return 1;
     }
 
+    win32_diag_checkpoint("cli: llama_backend_init");
     llama_backend_init();
     llama_numa_init(params.numa);
 
@@ -60,9 +63,11 @@ int llama_cli(int argc, char ** argv) {
 
     cli_context ctx_cli(params);
 
+    win32_diag_checkpoint("cli: ctx_cli.init");
     if (!ctx_cli.init()) {
         return 1;
     }
 
+    win32_diag_checkpoint("cli: ctx_cli.run");
     return ctx_cli.run();
 }

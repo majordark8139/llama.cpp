@@ -12,6 +12,7 @@
 #include "fit.h"
 #include "llama.h"
 #include "log.h"
+#include "win32-diag.h"
 
 #include <algorithm>
 #include <atomic>
@@ -926,15 +927,18 @@ int llama_server(int argc, char ** argv) {
     // touch it. lifecycle is symmetric, stop_gc() runs in clean_up() before backend free
     server_stream_session_manager_start();
 
+    win32_diag_checkpoint("server: common_params_parse");
     if (!common_params_parse(argc, argv, params, LLAMA_EXAMPLE_SERVER)) {
         return 1;
     }
 
     SRV_INF("%s", "initializing ...\n");
 
+    win32_diag_checkpoint("server: llama_backend_init");
     llama_backend_init();
     llama_numa_init(params.numa);
 
+    win32_diag_checkpoint("server: server_run");
     const int result = server_run(params, argc, argv, role, server_run_opts{});
     common_log_flush(common_log_main());
     return result;

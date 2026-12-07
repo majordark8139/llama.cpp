@@ -23,6 +23,7 @@
 #include "build-info.h"
 #include "common.h"
 #include "download.h"
+#include "win32-diag.h"
 #include "fit.h"
 #include "ggml.h"
 #include "llama.h"
@@ -2222,6 +2223,8 @@ static std::unique_ptr<printer> create_printer(output_formats format) {
 int llama_bench(int argc, char ** argv);
 
 int llama_bench(int argc, char ** argv) {
+    win32_diag_init();
+    win32_diag_checkpoint("llama_bench");
     std::setlocale(LC_NUMERIC, "C");
     // try to set locale for unicode characters in markdown
     std::setlocale(LC_CTYPE, ".UTF-8");

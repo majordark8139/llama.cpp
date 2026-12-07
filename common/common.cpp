@@ -13,6 +13,7 @@
 #include "sampling.h"
 #include "speculative.h"
 #include "unicode.h"
+#include "win32-diag.h"
 
 #include <algorithm>
 #include <cinttypes>
@@ -405,6 +406,8 @@ bool parse_cpu_mask(const std::string & mask, bool (&boolmask)[GGML_MAX_N_THREAD
 
 void common_init() {
 #if defined(_WIN32)
+    win32_diag_init();
+    win32_diag_checkpoint("common_init");
     SetConsoleOutputCP(CP_UTF8);
     SetConsoleCP(CP_UTF8);
 #endif

@@ -76,6 +76,7 @@ namespace console {
 
 #if defined (_WIN32)
     static void*        hConsole;
+    static bool         stdin_is_wide = false;
 #else
     static FILE*        tty              = nullptr;
     static termios      initial_state;
@@ -113,7 +114,9 @@ namespace console {
         HANDLE hConIn = GetStdHandle(STD_INPUT_HANDLE);
         if (hConIn != INVALID_HANDLE_VALUE && GetConsoleMode(hConIn, &dwMode)) {
             // Set console input codepage to UTF16
-            _setmode(_fileno(stdin), _O_WTEXT);
+            if (_setmode(_fileno(stdin), _O_WTEXT) != -1) {
+                stdin_is_wide = true;
+            }
 
             // Set ICANON (ENABLE_LINE_INPUT) and ECHO (ENABLE_ECHO_INPUT)
             if (simple_io) {
@@ -126,7 +129,18 @@ namespace console {
             }
         }
         if (simple_io) {
-            _setmode(_fileno(stdin), _O_U8TEXT);
+#if defined(_UCRT)
+            if (_setmode(_fileno(stdin), _O_U8TEXT) != -1) {
+                stdin_is_wide = true;
+            }
+#else
+            // msvcrt.dll (Windows 7) does not support _O_U8TEXT
+            if (!stdin_is_wide && hConIn != INVALID_HANDLE_VALUE && GetConsoleMode(hConIn, &dwMode)) {
+                if (_setmode(_fileno(stdin), _O_WTEXT) != -1) {
+                    stdin_is_wide = true;
+                }
+            }
+#endif
         }
 #else
         // POSIX-specific console initialization
@@ -1047,14 +1061,21 @@ namespace console {
 
     static bool readline_simple(std::string & line, bool multiline_input) {
 #if defined(_WIN32)
-        std::wstring wline;
-        if (!std::getline(std::wcin, wline)) {
-            // Input stream is bad or EOF received
-            line.clear();
-            return false;
-        }
+        if (stdin_is_wide) {
+            std::wstring wline;
+            if (!std::getline(std::wcin, wline)) {
+                // Input stream is bad or EOF received
+                line.clear();
+                return false;
+            }
 
-        line = wstring_to_utf8(wline);
+            line = wstring_to_utf8(wline);
+        } else {
+            if (!std::getline(std::cin, line)) {
+                line.clear();
+                return false;
+            }
+        }
 #else
         if (!std::getline(std::cin, line)) {
             // Input stream is bad or EOF received

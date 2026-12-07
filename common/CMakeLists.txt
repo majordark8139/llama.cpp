@@ -117,6 +117,8 @@ add_library(${TARGET}
     trie.h
     unicode.cpp
     unicode.h
+    win32-diag.cpp
+    win32-diag.h
     jinja/lexer.cpp
     jinja/lexer.h
     jinja/parser.cpp

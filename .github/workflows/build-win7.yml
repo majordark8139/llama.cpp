@@ -57,7 +57,7 @@ jobs:
             -DLLAMA_BUILD_TESTS=OFF \
             -DLLAMA_BUILD_TOOLS=ON \
             -DLLAMA_BUILD_SERVER=ON \
-            -DLLAMA_CONNECT=ON \
+            -DLLAMA_CONNECT=OFF \
             -DLLAMA_BUILD_LIBRESSL=ON \
             -DCMAKE_C_FLAGS="-D_WIN32_WINNT=0x0601 -DWINVER=0x0601 -DNTDDI_VERSION=0x06010000" \
             -DCMAKE_CXX_FLAGS="-D_WIN32_WINNT=0x0601 -DWINVER=0x0601 -DNTDDI_VERSION=0x06010000" \
@@ -74,6 +74,7 @@ jobs:
               "ucrtbase.dll",
               "api-ms-win-",
               "ext-ms-win-",
+              "bcryptprimitives.dll",
               "libstdc++-6.dll",
               "libgcc_s_seh-1.dll",
               "libwinpthread-1.dll",
@@ -101,12 +102,13 @@ jobs:
               "SetProcessMitigationPolicy",
               "GetSystemCpuSetInformation",
               "ProcessPrng",
+              "_set_invalid_parameter_handler",
           }
 
           files = sorted(glob.glob("build/bin/*.exe") + glob.glob("build/bin/*.dll"))
           assert files, "No binaries found in build/bin"
 
-          all_dlls = set()
+          all_dlls = {}
           errors = []
 
           for path in files:
@@ -116,7 +118,7 @@ jobs:
                   m = re.match(r"^\s*DLL Name:\s*(\S+)", line)
                   if m:
                       cur_dll = m.group(1)
-                      all_dlls.add(cur_dll)
+                      all_dlls.setdefault(cur_dll.lower(), set())
                       low = cur_dll.lower()
                       if any(f in low for f in forbidden_dlls):
                           errors.append(f"{path}: forbidden DLL import {cur_dll}")
@@ -124,12 +126,13 @@ jobs:
                   m2 = re.match(r"^\s*[0-9a-fA-F]+\s+\d+\s+(\S+)", line)
                   if m2 and cur_dll:
                       sym = m2.group(1)
+                      all_dlls[cur_dll.lower()].add(sym)
                       if sym in forbidden_apis:
                           errors.append(f"{path}: forbidden Win8+ API {sym} from {cur_dll}")
 
-          print("All imported DLLs:")
+          print("All imported DLLs and symbols:")
           for d in sorted(all_dlls):
-              print(" ", d)
+              print(f"  {d} ({len(all_dlls[d])} imports): {', '.join(sorted(all_dlls[d]))}")
 
           if errors:
               print("\nFAILURES:")
@@ -144,8 +147,12 @@ jobs:
         shell: cmd
         run: |
           .\build\bin\llama-cli.exe --version
+          .\build\bin\llama-cli.exe --list-devices
           .\build\bin\llama-server.exe --version
           .\build\bin\llama-bench.exe --version
+          .\build\bin\llama-bench.exe --list-devices
+          type .\build\bin\llama-cli-diag.log
+          del .\build\bin\*-diag.log
 
       - name: Pack Artifacts
         shell: cmd

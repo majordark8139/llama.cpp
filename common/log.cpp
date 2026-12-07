@@ -1,6 +1,7 @@
 #include "common.h"
 #include "log.h"
 #include "json.h"
+#include "win32-diag.h"
 
 #include <chrono>
 #include <condition_variable>
@@ -281,6 +282,10 @@ public:
 #endif
             va_end(args_copy);
         }
+
+#ifdef _WIN32
+        win32_diag_log(level, entry.msg.data());
+#endif
 
         entry.is_end    = false;
         entry.level     = level;
