@@ -5,6 +5,8 @@ on:
   push:
     branches:
       - win7
+    paths-ignore:
+      - 'README.md'
 
 permissions:
   contents: write
@@ -290,11 +292,53 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          cat << 'EOF' > release-notes.md
+          ## Windows 7 SP1 x64 Release (v0.1)
+
+          Standalone static MINGW64 build of `llama.cpp` ported for **Windows 7 SP1 (64-bit)** and **Chrome 109**.
+
+          ### Which file should I download?
+
+          - **`llama-win7-x64-v0.1.zip`** (~22.4 MiB) - **Recommended** if you only need the essentials: `llama-server.exe`, `llama-cli.exe`, and `LICENSE`.
+          - **`llama-win7-x64-all-v0.1.zip`** (~127 MiB) - Full archive with all 23 compiled `.exe` executables (`llama-bench.exe`, `llama-quantize.exe`, `llama-mtmd-cli.exe`, `ggml-rpc-server.exe`, etc.) and `LICENSE`.
+
+          ### Requirements
+
+          - **OS**: Windows 7 SP1 (64-bit)
+          - **CPU**: x64 processor with `SSE4.2`, `AVX`, `F16C`, `FMA`, `AVX2`, and `BMI2` (Intel Haswell / 4th-gen Core or newer)
+          - **Browser (for Web UI)**: Chrome 109 (final Chrome version supporting Windows 7) or newer
+
+          ### Quick start
+
+          Extract `llama-win7-x64-v0.1.zip` and run from Command Prompt (`cmd.exe`):
+
+          ```bat
+          :: Start the Web UI + OpenAI-compatible HTTP server
+          llama-server.exe -m C:\path\to\model.gguf --port 9931
+          ```
+
+          Open `http://127.0.0.1:9931` in Chrome 109 (press **Ctrl+Shift+R** on first load after upgrading so Chrome clears any older cached stylesheet).
+
+          Or chat directly in the terminal:
+
+          ```bat
+          llama-cli.exe -m C:\path\to\model.gguf
+          ```
+
+          ### What was fixed in this port
+
+          - **Windows 7 SP1 system DLLs only**: Built statically against `msvcrt.dll` (`_WIN32_WINNT=0x0601`, `-static -static-libgcc -static-libstdc++`) with zero `ucrtbase.dll`, `api-ms-win-*`, or `vcruntime140.dll` dependencies. Verified PE32+ imports across all 23 binaries (`advapi32.dll`, `bcrypt.dll`, `crypt32.dll`, `kernel32.dll`, `msvcrt.dll`, `ntdll.dll`, `ws2_32.dll`).
+          - **Win32 API & console fixes**: Replaced Win8+ file/address APIs in `vendor/cpp-httplib` (`CreateFile2`, `CreateFileMappingFromApp`, `MapViewOfFileFromApp`, `GetAddrInfoExCancel`) with Windows 7 equivalents, and guarded `_O_U8TEXT` stdin mode in `common/console.cpp` when running against `msvcrt.dll`.
+          - **Chrome 109 Web UI compatibility**: Embedded Llama Chat UI built with `vite-plugin-chrome109.ts` to convert `oklch`/`oklab` colors to `rgb`/`rgba`, add `@supports not (color: color-mix(...))` fallbacks, replace unsupported gradient/log CSS syntax, and polyfill `Promise.withResolvers`, `Promise.try`, `URL.parse`, and `URL.canParse`.
+          - **Crash & startup diagnostic logs**: Each run writes a synchronous `<exe_stem>-diag.log` (e.g. `llama-server-diag.log`, `llama-cli-diag.log`) next to the `.exe` with OS version, CPU SIMD/AVX state, RAM, loaded CRT, backtraces, and exception details if a crash occurs.
+          EOF
+
           if gh release view v0.1 >/dev/null 2>&1; then
             gh release upload v0.1 llama-win7-x64-v0.1.zip llama-win7-x64-all-v0.1.zip --clobber
+            gh release edit v0.1 --title "v0.1 - Windows 7 x64" --notes-file release-notes.md
           else
             gh release create v0.1 llama-win7-x64-v0.1.zip llama-win7-x64-all-v0.1.zip \
               --target "${{ github.sha }}" \
               --title "v0.1 - Windows 7 x64" \
-              --notes "Windows 7 SP1 x64 static build (Haswell AVX2, msvcrt.dll, Chrome 109 Web UI, crash/startup diagnostic logs). Download llama-win7-x64-v0.1.zip for llama-server.exe + llama-cli.exe, or llama-win7-x64-all-v0.1.zip for all executables."
+              --notes-file release-notes.md
           fi
