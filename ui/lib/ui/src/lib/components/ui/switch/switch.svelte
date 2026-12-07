@@ -123,7 +123,7 @@
 	data-slot="switch"
 	style={dragProgress === null
 		? undefined
-		: `background-color: color-mix(in oklab, var(--fill-info) ${dragProgress}%, var(--surface-muted));`}
+		: `background-color: ${dragProgress > 50 ? 'var(--fill-info)' : 'var(--surface-muted)'};`}
 	{disabled}
 	{...restProps}
 	onclickcapture={handleClickCapture}
@@ -142,6 +142,6 @@
 		data-slot="switch-thumb"
 		style={dragOffset === null || dragProgress === null
 			? undefined
-			: `translate: ${dragOffset}px 0; transform: none; background-color: color-mix(in oklab, var(--switch-thumb-on) ${dragProgress}%, var(--surface-lifted));`}
+			: `translate: ${dragOffset}px 0; transform: none; background-color: ${dragProgress > 50 ? 'var(--switch-thumb-on)' : 'var(--surface-lifted)'};`}
 	/>
 </SwitchPrimitive.Root>

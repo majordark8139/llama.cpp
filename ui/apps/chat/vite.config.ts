@@ -1,4 +1,5 @@
 import { buildInfoPlugin } from './scripts/vite-plugin-build-info.ts';
+import { chrome109Plugin } from './scripts/vite-plugin-chrome109.ts';
 import { llamaUiPlugin } from './scripts/vite-plugin-llama-ui.ts';
 import { nerdamerPlugin } from './scripts/vite-plugin-nerdamer.ts';
 import { pwaManifestPlugin } from './scripts/vite-plugin-pwa-manifest.ts';
@@ -75,7 +76,9 @@ export default defineConfig(({ command, mode }) => {
 		build: {
 			assetsInlineLimit: 32000,
 			chunkSizeWarningLimit: 3072,
-			minify: true
+			cssTarget: 'chrome109',
+			minify: true,
+			target: 'chrome109'
 		},
 
 		// what the app reads as HUGGING_FACE_ENABLED, so it agrees with the alias below
@@ -112,7 +115,8 @@ export default defineConfig(({ command, mode }) => {
 			splashScreenPlugin(),
 			buildInfoPlugin(),
 			nerdamerPlugin(),
-			relativizeBasePlugin()
+			relativizeBasePlugin(),
+			chrome109Plugin()
 		],
 
 		resolve: {

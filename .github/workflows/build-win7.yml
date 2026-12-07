@@ -7,15 +7,72 @@ on:
       - win7
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  ui-build:
+    name: ui-build (Chrome 109)
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Clone
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      - name: Install UI Dependencies
+        run: npm ci
+        working-directory: ui/apps/chat
+
+      - name: Build UI
+        env:
+          VITE_PUBLIC_HUGGING_FACE: "true"
+        run: |
+          export LLAMA_BUILD_NUMBER="b$(git rev-list --count HEAD)"
+          npm run build
+        working-directory: ui/apps/chat
+
+      - name: Verify Chrome 109 UI Compatibility
+        run: |
+          python3 - << 'EOF'
+          import glob, sys
+
+          css_files = sorted(glob.glob("ui/apps/chat/dist/_app/**/*.css", recursive=True))
+          assert css_files, "No built CSS files found"
+          for path in css_files:
+              text = open(path, encoding="utf-8").read()
+              if "oklch(" in text or "oklab(" in text:
+                  print(f"ERROR: raw oklch/oklab remains in {path}")
+                  sys.exit(1)
+              if "@supports not (color: color-mix(in lab, red, red))" not in text:
+                  print(f"ERROR: missing Chrome 109 color-mix fallback block in {path}")
+                  sys.exit(1)
+
+          html = open("ui/apps/chat/dist/index.html", encoding="utf-8").read()
+          assert "Promise.withResolvers" in html, "Missing Promise.withResolvers polyfill in index.html"
+          print(f"Verified Chrome 109 UI compatibility across {len(css_files)} CSS files.")
+          EOF
+
+      - name: Upload UI Artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: llama-ui.zip
+          path: ui/apps/chat/dist/
+          retention-days: 1
+
   windows-win7-x64:
     name: windows-7 / x64
+    needs: [ui-build]
     runs-on: windows-2025
 
     steps:
@@ -23,6 +80,12 @@ jobs:
         uses: actions/checkout@v6
         with:
           fetch-depth: 0
+
+      - name: Download UI Build
+        uses: actions/download-artifact@v8
+        with:
+          name: llama-ui.zip
+          path: ui/apps/chat/dist
 
       - name: Setup MINGW64
         uses: msys2/setup-msys2@cafece8e6baf9247cf9b1bf95097b0b983cc558d # v2
@@ -57,6 +120,7 @@ jobs:
             -DLLAMA_BUILD_TESTS=OFF \
             -DLLAMA_BUILD_TOOLS=ON \
             -DLLAMA_BUILD_SERVER=ON \
+            -DLLAMA_USE_PREBUILT_UI=OFF \
             -DLLAMA_CONNECT=OFF \
             -DLLAMA_BUILD_LIBRESSL=ON \
             -DCMAKE_C_FLAGS="-D_WIN32_WINNT=0x0601 -DWINVER=0x0601 -DNTDDI_VERSION=0x06010000" \
@@ -68,7 +132,7 @@ jobs:
         shell: msys2 {0}
         run: |
           python3 - << 'EOF'
-          import glob, subprocess, sys, re
+          import glob, struct, sys
 
           forbidden_dlls = (
               "ucrtbase.dll",
@@ -105,6 +169,59 @@ jobs:
               "_set_invalid_parameter_handler",
           }
 
+          def parse_pe_imports(data):
+              if data[:2] != b"MZ":
+                  return {}
+              pe_off = struct.unpack_from("<I", data, 0x3C)[0]
+              if data[pe_off:pe_off + 4] != b"PE\0\0":
+                  return {}
+              num_sec = struct.unpack_from("<H", data, pe_off + 6)[0]
+              opt_size = struct.unpack_from("<H", data, pe_off + 20)[0]
+              opt_off = pe_off + 24
+              magic = struct.unpack_from("<H", data, opt_off)[0]
+              is_pe32_plus = (magic == 0x20B)
+              dd_off = opt_off + (112 if is_pe32_plus else 96)
+              imp_rva, _ = struct.unpack_from("<II", data, dd_off + 8)
+              sec_off = opt_off + opt_size
+              sections = []
+              for i in range(num_sec):
+                  s = sec_off + i * 40
+                  vsize, va, rsize, rptr = struct.unpack_from("<IIII", data, s + 8)
+                  sections.append((va, max(vsize, rsize), rptr))
+              def rva_to_off(rva):
+                  for va, sz, rptr in sections:
+                      if va <= rva < va + sz:
+                          return rptr + (rva - va)
+                  return None
+              def read_cstr(off):
+                  end = data.find(b"\0", off)
+                  return data[off:end].decode("ascii", errors="replace")
+              imports = {}
+              if imp_rva == 0:
+                  return imports
+              cur = rva_to_off(imp_rva)
+              step = 8 if is_pe32_plus else 4
+              fmt = "<Q" if is_pe32_plus else "<I"
+              ord_flag = (1 << 63) if is_pe32_plus else (1 << 31)
+              while True:
+                  ilt_rva, _, _, name_rva, iat_rva = struct.unpack_from("<IIIII", data, cur)
+                  if name_rva == 0:
+                      break
+                  dll = read_cstr(rva_to_off(name_rva)).lower()
+                  syms = imports.setdefault(dll, set())
+                  t_off = rva_to_off(ilt_rva or iat_rva)
+                  while True:
+                      val = struct.unpack_from(fmt, data, t_off)[0]
+                      if val == 0:
+                          break
+                      if val & ord_flag:
+                          syms.add(f"ORD#{val & 0xFFFF}")
+                      else:
+                          syms.add(read_cstr(rva_to_off(val & 0x7FFFFFFF) + 2))
+                      t_off += step
+                  cur += 20
+              return imports
+
           files = sorted(glob.glob("build/bin/*.exe") + glob.glob("build/bin/*.dll"))
           assert files, "No binaries found in build/bin"
 
@@ -112,27 +229,18 @@ jobs:
           errors = []
 
           for path in files:
-              out = subprocess.check_output(["objdump", "-p", path], text=True, errors="replace")
-              cur_dll = None
-              for line in out.splitlines():
-                  m = re.match(r"^\s*DLL Name:\s*(\S+)", line)
-                  if m:
-                      cur_dll = m.group(1)
-                      all_dlls.setdefault(cur_dll.lower(), set())
-                      low = cur_dll.lower()
-                      if any(f in low for f in forbidden_dlls):
-                          errors.append(f"{path}: forbidden DLL import {cur_dll}")
-                      continue
-                  m2 = re.match(r"^\s*[0-9a-fA-F]+\s+\d+\s+(\S+)", line)
-                  if m2 and cur_dll:
-                      sym = m2.group(1)
-                      all_dlls[cur_dll.lower()].add(sym)
+              imps = parse_pe_imports(open(path, "rb").read())
+              for dll, syms in imps.items():
+                  all_dlls.setdefault(dll, set()).update(syms)
+                  if any(f in dll for f in forbidden_dlls):
+                      errors.append(f"{path}: forbidden DLL import {dll}")
+                  for sym in syms:
                       if sym in forbidden_apis:
-                          errors.append(f"{path}: forbidden Win8+ API {sym} from {cur_dll}")
+                          errors.append(f"{path}: forbidden Win8+ API {sym} from {dll}")
 
-          print("All imported DLLs and symbols:")
+          print("All imported DLLs:")
           for d in sorted(all_dlls):
-              print(f"  {d} ({len(all_dlls[d])} imports): {', '.join(sorted(all_dlls[d]))}")
+              print(f"  {d} ({len(all_dlls[d])} symbols)")
 
           if errors:
               print("\nFAILURES:")
@@ -158,11 +266,33 @@ jobs:
         shell: cmd
         run: |
           copy LICENSE .\build\bin\LICENSE
-          7z a -snl llama-bin-win7-x64.zip .\build\bin\*.exe .\build\bin\LICENSE
+          7z a -snl llama-win7-x64-v0.1.zip .\build\bin\llama-server.exe .\build\bin\llama-cli.exe .\build\bin\LICENSE
+          7z a -snl llama-win7-x64-all-v0.1.zip .\build\bin\*.exe .\build\bin\LICENSE
 
-      - name: Upload Artifacts
+      - name: Upload Essential Artifact
         uses: actions/upload-artifact@v7
         with:
-          name: llama-bin-win7-x64
-          path: llama-bin-win7-x64.zip
+          name: llama-win7-x64-v0.1
+          path: llama-win7-x64-v0.1.zip
           archive: false
+
+      - name: Upload All EXEs Artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: llama-win7-x64-all-v0.1
+          path: llama-win7-x64-all-v0.1.zip
+          archive: false
+
+      - name: Publish Release v0.1
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view v0.1 >/dev/null 2>&1; then
+            gh release upload v0.1 llama-win7-x64-v0.1.zip llama-win7-x64-all-v0.1.zip --clobber
+          else
+            gh release create v0.1 llama-win7-x64-v0.1.zip llama-win7-x64-all-v0.1.zip \
+              --target "${{ github.sha }}" \
+              --title "v0.1 - Windows 7 x64" \
+              --notes "Windows 7 SP1 x64 static build (Haswell AVX2, msvcrt.dll, Chrome 109 Web UI, crash/startup diagnostic logs). Download llama-win7-x64-v0.1.zip for llama-server.exe + llama-cli.exe, or llama-win7-x64-all-v0.1.zip for all executables."
+          fi
