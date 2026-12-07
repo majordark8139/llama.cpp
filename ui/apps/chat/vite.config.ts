@@ -76,7 +76,6 @@ export default defineConfig(({ command, mode }) => {
 		build: {
 			assetsInlineLimit: 32000,
 			chunkSizeWarningLimit: 3072,
-			cssTarget: 'chrome109',
 			minify: true,
 			target: 'chrome109'
 		},

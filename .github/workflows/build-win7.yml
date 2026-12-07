@@ -45,7 +45,7 @@ jobs:
       - name: Verify Chrome 109 UI Compatibility
         run: |
           python3 - << 'EOF'
-          import glob, sys
+          import glob, re, sys
 
           css_files = sorted(glob.glob("ui/apps/chat/dist/_app/**/*.css", recursive=True))
           assert css_files, "No built CSS files found"
@@ -54,12 +54,14 @@ jobs:
               if "oklch(" in text or "oklab(" in text:
                   print(f"ERROR: raw oklch/oklab remains in {path}")
                   sys.exit(1)
-              if "@supports not (color: color-mix(in lab, red, red))" not in text:
-                  print(f"ERROR: missing Chrome 109 color-mix fallback block in {path}")
+              if "color-mix(" in text and "@supports not (color: color-mix(in lab, red, red))" not in text:
+                  samples = [m.group(0) for m in re.finditer(r"[^{};]*color-mix\([^;{}]+\)", text)][:5]
+                  print(f"ERROR: missing Chrome 109 color-mix fallback block in {path}; samples={samples}")
                   sys.exit(1)
 
           html = open("ui/apps/chat/dist/index.html", encoding="utf-8").read()
-          assert "Promise.withResolvers" in html, "Missing Promise.withResolvers polyfill in index.html"
+          for sym in ("Promise.withResolvers", "Promise.try", "URL.parse", "URL.canParse"):
+              assert sym in html, f"Missing {sym} polyfill in index.html"
           print(f"Verified Chrome 109 UI compatibility across {len(css_files)} CSS files.")
           EOF
 

@@ -9,8 +9,8 @@ type Rgba = [number, number, number, number];
 type VarMap = Map<string, string>;
 
 const SUPPORTS_NOT = '@supports not (color: color-mix(in lab, red, red))';
-const WITH_RESOLVERS_POLYFILL =
-	'if(typeof Promise!=="undefined"&&!Promise.withResolvers){Promise.withResolvers=function(){var a,b;var c=new Promise(function(d,e){a=d;b=e});return{promise:c,resolve:a,reject:b}};}';
+const CHROME109_JS_POLYFILL =
+	'(function(){if(typeof Promise!=="undefined"){if(!Promise.withResolvers){Promise.withResolvers=function(){var a,b;var c=new Promise(function(d,e){a=d;b=e});return{promise:c,resolve:a,reject:b}}}if(!Promise.try){Promise.try=function(f){var a=Array.prototype.slice.call(arguments,1);return new Promise(function(r){r(f.apply(undefined,a))})}}}if(typeof URL!=="undefined"){if(!URL.parse){URL.parse=function(u,b){try{return arguments.length>1&&b!==undefined?new URL(u,b):new URL(u)}catch(e){return null}}}if(!URL.canParse){URL.canParse=function(u,b){return URL.parse(u,b)!==null}}}})();';
 
 function srgbFromLinear(c: number): number {
 	const clamped = Math.max(0, Math.min(1, c));
@@ -220,7 +220,7 @@ function parseColor(expr: string, vars: VarMap, depth = 0): Rgba | null {
 	}
 	if (t === 'currentColor' || t === 'currentcolor') {
 		const fg = vars.get('--fg-default');
-		return fg ? parseColor(fg, vars, depth + 1) : [128, 128, 128, 1];
+		return (fg ? parseColor(fg, vars, depth + 1) : null) ?? [128, 128, 128, 1];
 	}
 	const hm = t.match(/^#([0-9a-fA-F]{3,8})$/);
 	if (hm) {
@@ -385,34 +385,45 @@ function replaceColorMixInValue(val: string, vars: VarMap): { value: string; cha
 }
 
 function prefixDarkSelector(sel: string): string {
-	return splitTopLevel(sel, ',')
-		.map((part) => {
-			const p = part.trim();
-			if (p === ':root' || p === ':root,:host' || p === 'html') {
-				return '.dark';
-			}
-			if (p.includes('.dark')) {
-				return p;
-			}
-			return `.dark ${p}`;
-		})
-		.join(',');
+	const parts = splitTopLevel(sel, ',').map((part) => {
+		const p = part.trim();
+		if (p === ':root' || p === ':host' || p === ':root,:host' || p === 'html') {
+			return '.dark';
+		}
+		if (p.includes('.dark')) {
+			return p;
+		}
+		return `.dark ${p}`;
+	});
+	return [...new Set(parts)].join(',');
 }
 
 function extractVarsFromFiles(cssTexts: string[], lightVars: VarMap, darkVars: VarMap): void {
-	const re = /(:root,:host|:root|\.dark)\{([^{}]+)\}/g;
+	const re = /([^{};@]+)\{([^{}]+)\}/g;
 	for (const css of cssTexts) {
 		let m: RegExpExecArray | null;
 		while ((m = re.exec(css)) !== null) {
-			const sel = m[1];
-			const body = m[2];
-			const target = sel === '.dark' ? darkVars : lightVars;
-			for (const decl of body.split(';')) {
+			const selParts = m[1].split(',').map((s) => s.trim());
+			const isDark = selParts.some(
+				(p) => p === '.dark' || p === 'html.dark' || p === ':root.dark'
+			);
+			const isLight =
+				!isDark &&
+				selParts.some(
+					(p) =>
+						p === ':root' ||
+						p === ':host' ||
+						p === ':is(:root,:host)' ||
+						p === ':is(:root, :host)'
+				);
+			if (!isDark && !isLight) continue;
+			const target = isDark ? darkVars : lightVars;
+			for (const decl of m[2].split(';')) {
 				const colon = decl.indexOf(':');
 				if (colon === -1) continue;
 				const k = decl.slice(0, colon).trim();
 				const v = decl.slice(colon + 1).trim();
-				if (k.startsWith('--')) {
+				if (k.startsWith('--') && !v.includes(`var(${k})`)) {
 					target.set(k, v);
 				}
 			}
@@ -645,15 +656,22 @@ export function chrome109Plugin(): Plugin {
 				}
 
 				let jsCount = 0;
+				const jsNeedsPolyfill = (src: string) =>
+					src.includes('Promise.withResolvers') ||
+					src.includes('Promise.try') ||
+					src.includes('URL.parse') ||
+					src.includes('URL.canParse');
 				for (const file of walkFiles(outDir, ['.js', '.mjs'])) {
 					const orig = readFileSync(file, 'utf-8');
-					if (orig.includes('Promise.withResolvers') && !orig.includes('!Promise.withResolvers')) {
-						writeFileSync(file, WITH_RESOLVERS_POLYFILL + orig, 'utf-8');
+					if (jsNeedsPolyfill(orig) && !orig.includes('URL.parse=function(')) {
+						writeFileSync(file, CHROME109_JS_POLYFILL + orig, 'utf-8');
 						jsCount++;
 					}
 				}
 
-				console.log(`Chrome 109 compat applied to ${cssCount} CSS and ${jsCount} JS files.`);
+				console.log(
+					`Chrome 109 compat applied to ${cssCount} CSS and ${jsCount} JS files (${lightVars.size} light vars, ${darkOverrides.size} dark vars).`
+				);
 			},
 			order: 'post'
 		},

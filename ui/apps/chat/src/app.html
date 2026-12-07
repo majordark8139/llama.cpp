@@ -15,15 +15,41 @@
 			content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
 		/>
 		<script>
-			if (typeof Promise !== 'undefined' && !Promise.withResolvers) {
-				Promise.withResolvers = function () {
-					var resolve, reject;
-					var promise = new Promise(function (res, rej) {
-						resolve = res;
-						reject = rej;
-					});
-					return { promise: promise, resolve: resolve, reject: reject };
-				};
+			if (typeof Promise !== 'undefined') {
+				if (!Promise.withResolvers) {
+					Promise.withResolvers = function () {
+						var resolve, reject;
+						var promise = new Promise(function (res, rej) {
+							resolve = res;
+							reject = rej;
+						});
+						return { promise: promise, resolve: resolve, reject: reject };
+					};
+				}
+				if (!Promise.try) {
+					Promise.try = function (fn) {
+						var args = Array.prototype.slice.call(arguments, 1);
+						return new Promise(function (resolve) {
+							resolve(fn.apply(undefined, args));
+						});
+					};
+				}
+			}
+			if (typeof URL !== 'undefined') {
+				if (!URL.parse) {
+					URL.parse = function (url, base) {
+						try {
+							return arguments.length > 1 && base !== undefined ? new URL(url, base) : new URL(url);
+						} catch (e) {
+							return null;
+						}
+					};
+				}
+				if (!URL.canParse) {
+					URL.canParse = function (url, base) {
+						return URL.parse(url, base) !== null;
+					};
+				}
 			}
 		</script>
 		%sveltekit.head%
