@@ -61,6 +61,13 @@ jobs:
                   print(f"ERROR: missing Chrome 109 color-mix fallback block in {path}; samples={samples}")
                   sys.exit(1)
 
+          main_css = [open(p, encoding="utf-8").read() for p in css_files if "/0." in p or "\\0." in p]
+          assert main_css and ".dark{--surface-pressed:rgba(" in main_css[0], "Missing .dark --surface-pressed rgba fallback"
+          assert main_css[0].count("@supports not (color: color-mix(in lab, red, red))") >= 150, "Too few color-mix fallbacks in main CSS"
+          app_css = [open(p, encoding="utf-8").read() for p in css_files if "/app." in p or "\\app." in p]
+          assert app_css and app_css[0].count("@supports not (color: color-mix(in lab, red, red))") >= 10, "Too few color-mix fallbacks in app CSS"
+          assert ".dark.oled" in main_css[0], "Missing .dark.oled styles in main CSS"
+
           html = open("ui/apps/chat/dist/index.html", encoding="utf-8").read()
           for sym in ("Promise.withResolvers", "Promise.try", "URL.parse", "URL.canParse"):
               assert sym in html, f"Missing {sym} polyfill in index.html"
@@ -270,37 +277,42 @@ jobs:
         shell: cmd
         run: |
           copy LICENSE .\build\bin\LICENSE
-          7z a -snl llama-win7-x64-v0.1.zip .\build\bin\llama-server.exe .\build\bin\llama-cli.exe .\build\bin\LICENSE
-          7z a -snl llama-win7-x64-all-v0.1.zip .\build\bin\*.exe .\build\bin\LICENSE
+          7z a -snl llama-win7-x64-v0.2.zip .\build\bin\llama-server.exe .\build\bin\llama-cli.exe .\build\bin\LICENSE
+          7z a -snl llama-win7-x64-all-v0.2.zip .\build\bin\*.exe .\build\bin\LICENSE
 
       - name: Upload Essential Artifact
         uses: actions/upload-artifact@v7
         with:
-          name: llama-win7-x64-v0.1
-          path: llama-win7-x64-v0.1.zip
+          name: llama-win7-x64-v0.2
+          path: llama-win7-x64-v0.2.zip
           archive: false
 
       - name: Upload All EXEs Artifact
         uses: actions/upload-artifact@v7
         with:
-          name: llama-win7-x64-all-v0.1
-          path: llama-win7-x64-all-v0.1.zip
+          name: llama-win7-x64-all-v0.2
+          path: llama-win7-x64-all-v0.2.zip
           archive: false
 
-      - name: Publish Release v0.1
+      - name: Publish Release v0.2
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           cat << 'EOF' > release-notes.md
-          ## Windows 7 SP1 x64 Release (v0.1)
+          ## Windows 7 SP1 x64 Release (v0.2)
 
           Standalone static MINGW64 build of `llama.cpp` ported for **Windows 7 SP1 (64-bit)** and **Chrome 109**.
 
+          ### What's new in v0.2
+
+          - **Dark mode active button & translucent dark surfaces fix**: Fixed `vite-plugin-chrome109.ts` overwriting base hex palette tokens with LightningCSS `@supports (color: lab(...))` overrides, restoring all 237+ Chrome 109 `@supports not (color: color-mix(...))` fallback blocks in dark mode (including `--surface-pressed` on the Dark theme button so its icon and background render properly).
+          - **OLED black mode toggle**: Added an `OLED black mode` switch under **Settings -> General -> Display** (right below Theme) for pure `#000000` dark surfaces with subtle card/sidebar edges.
+
           ### Which file should I download?
 
-          - **`llama-win7-x64-v0.1.zip`** (~22.4 MiB) - **Recommended** if you only need the essentials: `llama-server.exe`, `llama-cli.exe`, and `LICENSE`.
-          - **`llama-win7-x64-all-v0.1.zip`** (~127 MiB) - Full archive with all 23 compiled `.exe` executables (`llama-bench.exe`, `llama-quantize.exe`, `llama-mtmd-cli.exe`, `ggml-rpc-server.exe`, etc.) and `LICENSE`.
+          - **`llama-win7-x64-v0.2.zip`** (~22.4 MiB) - **Recommended** if you only need the essentials: `llama-server.exe`, `llama-cli.exe`, and `LICENSE`.
+          - **`llama-win7-x64-all-v0.2.zip`** (~127 MiB) - Full archive with all 23 compiled `.exe` executables (`llama-bench.exe`, `llama-quantize.exe`, `llama-mtmd-cli.exe`, `ggml-rpc-server.exe`, etc.) and `LICENSE`.
 
           ### Requirements
 
@@ -310,7 +322,7 @@ jobs:
 
           ### Quick start
 
-          Extract `llama-win7-x64-v0.1.zip` and run from Command Prompt (`cmd.exe`):
+          Extract `llama-win7-x64-v0.2.zip` and run from Command Prompt (`cmd.exe`):
 
           ```bat
           :: Start the Web UI + OpenAI-compatible HTTP server
@@ -325,7 +337,7 @@ jobs:
           llama-cli.exe -m C:\path\to\model.gguf
           ```
 
-          ### What was fixed in this port
+          ### Windows 7 & Chrome 109 port highlights
 
           - **Windows 7 SP1 system DLLs only**: Built statically against `msvcrt.dll` (`_WIN32_WINNT=0x0601`, `-static -static-libgcc -static-libstdc++`) with zero `ucrtbase.dll`, `api-ms-win-*`, or `vcruntime140.dll` dependencies. Verified PE32+ imports across all 23 binaries (`advapi32.dll`, `bcrypt.dll`, `crypt32.dll`, `kernel32.dll`, `msvcrt.dll`, `ntdll.dll`, `ws2_32.dll`).
           - **Win32 API & console fixes**: Replaced Win8+ file/address APIs in `vendor/cpp-httplib` (`CreateFile2`, `CreateFileMappingFromApp`, `MapViewOfFileFromApp`, `GetAddrInfoExCancel`) with Windows 7 equivalents, and guarded `_O_U8TEXT` stdin mode in `common/console.cpp` when running against `msvcrt.dll`.
@@ -333,12 +345,12 @@ jobs:
           - **Crash & startup diagnostic logs**: Each run writes a synchronous `<exe_stem>-diag.log` (e.g. `llama-server-diag.log`, `llama-cli-diag.log`) next to the `.exe` with OS version, CPU SIMD/AVX state, RAM, loaded CRT, backtraces, and exception details if a crash occurs.
           EOF
 
-          if gh release view v0.1 >/dev/null 2>&1; then
-            gh release upload v0.1 llama-win7-x64-v0.1.zip llama-win7-x64-all-v0.1.zip --clobber
-            gh release edit v0.1 --title "v0.1 - Windows 7 x64" --notes-file release-notes.md
+          if gh release view v0.2 >/dev/null 2>&1; then
+            gh release upload v0.2 llama-win7-x64-v0.2.zip llama-win7-x64-all-v0.2.zip --clobber
+            gh release edit v0.2 --title "v0.2 - Windows 7 x64" --notes-file release-notes.md
           else
-            gh release create v0.1 llama-win7-x64-v0.1.zip llama-win7-x64-all-v0.1.zip \
+            gh release create v0.2 llama-win7-x64-v0.2.zip llama-win7-x64-all-v0.2.zip \
               --target "${{ github.sha }}" \
-              --title "v0.1 - Windows 7 x64" \
+              --title "v0.2 - Windows 7 x64" \
               --notes-file release-notes.md
           fi

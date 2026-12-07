@@ -96,6 +96,12 @@
 	--chat-form-sheet-fill: color-mix(in oklab, var(--surface-muted) 75%, var(--surface-page));
 }
 
+.dark.oled {
+	--sidebar-reveal-tint: #080808;
+	--sidebar-reveal-bg: #000000;
+	--chat-form-sheet-fill: #0a0a0a;
+}
+
 @layer base {
 	/* over the theme's page background: it blends into the sidebar tint as the phone sidebar opens */
 	body {
@@ -288,6 +294,15 @@
 	.sidebar-drag-surface,
 	.sidebar-drag-overlay {
 		background: color-mix(in oklab, var(--surface-muted) 60%, var(--surface-page));
+	}
+
+	.dark.oled .sidebar-show-more {
+		--sidebar-surface: #080808;
+	}
+
+	.dark.oled .sidebar-drag-surface,
+	.dark.oled .sidebar-drag-overlay {
+		background: #080808;
 	}
 
 	/* the copy of a chat row that follows the pointer, raised above the page */

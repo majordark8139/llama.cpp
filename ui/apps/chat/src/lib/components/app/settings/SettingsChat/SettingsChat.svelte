@@ -47,7 +47,7 @@
 	import type { SettingsSection, SettingsSectionTitle } from '#lib/types/index.ts';
 	import { isSettingShownOn, revealSetting, searchSettingsSections } from '#lib/utils/index.ts';
 	import { setMode } from 'mode-watcher';
-	import { tick, untrack } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { fade } from 'svelte/transition';
 
 	const TEXT = {
@@ -279,6 +279,13 @@
 		}
 	});
 
+	onMount(() => {
+		return () => {
+			setMode(settingsStore.config.theme as ColorMode);
+			settingsStore.applyOledMode(Boolean(settingsStore.config[SETTINGS_KEYS.OLED_BLACK]));
+		};
+	});
+
 	function handleThemeChange(newTheme: string) {
 		localConfig.theme = newTheme;
 		setMode(newTheme as ColorMode);
@@ -286,6 +293,10 @@
 
 	function handleConfigChange(key: string, value: string | boolean) {
 		localConfig[key] = value;
+
+		if (key === SETTINGS_KEYS.OLED_BLACK) {
+			settingsStore.applyOledMode(Boolean(value));
+		}
 	}
 
 	/** The keys the form changed since it last read the config. */
@@ -306,6 +317,7 @@
 	function handleReset() {
 		readConfig();
 		setMode(localConfig.theme as ColorMode);
+		settingsStore.applyOledMode(Boolean(localConfig[SETTINGS_KEYS.OLED_BLACK]));
 		mobileHeader?.updateCarousel();
 	}
 

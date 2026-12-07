@@ -104,6 +104,14 @@ export const SETTINGS_REGISTRY: SettingsSectionEntry[] = [
 				type: SettingsFieldType.SELECT
 			},
 			{
+				defaultValue: false,
+				help: 'Use pure true black (#000000) surfaces when dark mode is active.',
+				isEssential: true,
+				key: SETTINGS_KEYS.OLED_BLACK,
+				label: 'OLED black mode',
+				type: SettingsFieldType.CHECKBOX
+			},
+			{
 				defaultValue: '',
 				help: `Set the API Key if you are using <code> ${CLI_FLAGS.API_KEY} </code> option for the server.`,
 				isPrivate: true,

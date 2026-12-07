@@ -197,6 +197,24 @@
 	--elevation-ring: var(--white-a18);
 }
 
+.dark.oled {
+	--surface-page: #000000;
+	--surface-muted: #0d0d0d;
+	--surface-emphasis: #1a1a1a;
+	--surface-selected: #171717;
+	--surface-raised: #050505;
+	--surface-lifted: rgba(38, 38, 38, 0.8);
+	--surface-pressed: rgba(250, 250, 250, 0.14);
+	--surface-glass: rgba(12, 12, 12, 0.85);
+	--surface-code: #080808;
+	--edge-rest: rgba(255, 255, 255, 0.09);
+	--edge-ambient: rgba(255, 255, 255, 0.07);
+	--float-panel-background: rgba(10, 10, 10, 0.92);
+	--float-panel-background-modal: rgba(5, 5, 5, 0.95);
+	--sidebar-background: rgba(10, 10, 10, 0.9);
+	--user-bubble-background: rgba(255, 255, 255, 0.05);
+}
+
 /* roles that do not change with the theme, exposed as Tailwind utilities */
 @theme inline {
 	/* type roles: text-body, text-label-sm, ... set size and line height. Labels, the title and the heading set

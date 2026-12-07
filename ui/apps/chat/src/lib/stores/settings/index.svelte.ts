@@ -128,6 +128,8 @@ class SettingsStore {
 
 			if (key === SETTINGS_KEYS.THEME) {
 				setMode(value as ColorMode);
+			} else if (key === SETTINGS_KEYS.OLED_BLACK) {
+				this.applyOledMode(Boolean(value));
 			}
 
 			this.userOverrides.delete(key);
@@ -214,6 +216,7 @@ class SettingsStore {
 
 		// Apply theme for immediate visual feedback
 		setMode(this.config[SETTINGS_KEYS.THEME] as ColorMode);
+		this.applyOledMode(Boolean(this.config[SETTINGS_KEYS.OLED_BLACK]));
 
 		console.log('Settings imported successfully');
 	}
@@ -230,6 +233,7 @@ class SettingsStore {
 			this.migrateLegacyTheme();
 			// Apply the persisted theme from config on initial load
 			setMode(this.config[SETTINGS_KEYS.THEME] as ColorMode);
+			this.applyOledMode(Boolean(this.config[SETTINGS_KEYS.OLED_BLACK]));
 			this.isInitialized = true;
 		} catch (error) {
 			console.error('Failed to initialize settings store:', error);
@@ -250,6 +254,7 @@ class SettingsStore {
 	 */
 	resetConfig() {
 		this.config = { ...SETTING_CONFIG_DEFAULT };
+		this.applyOledMode(Boolean(this.config[SETTINGS_KEYS.OLED_BLACK]));
 
 		this.saveConfig();
 	}
@@ -335,6 +340,8 @@ class SettingsStore {
 				// theme lives in mode-watcher, not just in config -> propagate
 				if (key === SETTINGS_KEYS.THEME) {
 					setMode(value as ColorMode);
+				} else if (key === SETTINGS_KEYS.OLED_BLACK) {
+					this.applyOledMode(Boolean(value));
 				}
 			}
 		}
@@ -344,12 +351,25 @@ class SettingsStore {
 	}
 
 	/**
+	 * Toggle pure-black OLED styling class on the root element.
+	 */
+	applyOledMode(enabled: boolean): void {
+		if (!browser) return;
+
+		document.documentElement.classList.toggle('oled', enabled);
+	}
+
+	/**
 	 * Update a specific configuration setting
 	 * @param key - The configuration key to update
 	 * @param value - The new value for the configuration key
 	 */
 	updateConfig<K extends keyof SettingsConfigType>(key: K, value: SettingsConfigType[K]): void {
 		this.config[key] = value;
+
+		if (key === SETTINGS_KEYS.OLED_BLACK) {
+			this.applyOledMode(Boolean(value));
+		}
 
 		if (ParameterSyncService.canSyncParameter(key as string)) {
 			const propsDefaults = this.getServerDefaults();
@@ -376,6 +396,10 @@ class SettingsStore {
 	 */
 	updateMultipleConfig(updates: Partial<SettingsConfigType>) {
 		Object.assign(this.config, updates);
+
+		if (SETTINGS_KEYS.OLED_BLACK in updates) {
+			this.applyOledMode(Boolean(updates[SETTINGS_KEYS.OLED_BLACK]));
+		}
 
 		const propsDefaults = this.getServerDefaults();
 

@@ -43,6 +43,7 @@ export const SETTINGS_KEYS = {
 	MENTION_SEARCH_MAX_DEPTH: 'mentionSearchMaxDepth',
 	MIN_P: 'min_p',
 	// Display
+	OLED_BLACK: 'oledBlack',
 	PASTE_LONG_TEXT_TO_FILE_LEN: 'pasteLongTextToFileLen',
 	PDF_AS_IMAGE: 'pdfAsImage',
 	PDF_DPI: 'pdfDpi',

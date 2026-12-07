@@ -59,6 +59,34 @@ function oklabToRgbaTuple(L: number, a: number, b: number, alpha = 1): Rgba {
 	];
 }
 
+function labToRgbaTuple(L: number, a: number, b: number, alpha = 1): Rgba {
+	const fy = (L + 16) / 116;
+	const fx = a / 500 + fy;
+	const fz = fy - b / 200;
+	const e = 216 / 24389;
+	const k = 24389 / 27;
+	const xr = fx * fx * fx > e ? fx * fx * fx : (116 * fx - 16) / k;
+	const yr = L > k * e ? fy * fy * fy : L / k;
+	const zr = fz * fz * fz > e ? fz * fz * fz : (116 * fz - 16) / k;
+	// D50 illuminant white point
+	const x50 = xr * 0.3457 / 0.3585;
+	const y50 = yr * 1.0;
+	const z50 = zr * (1 - 0.3457 - 0.3585) / 0.3585;
+	// Bradford D50 -> D65 chromatic adaptation
+	const x65 = 0.9554734527042182 * x50 - 0.023098536874261423 * y50 + 0.0632593086610217 * z50;
+	const y65 = -0.028369706963208136 * x50 + 1.0099954580058226 * y50 + 0.021041398966943008 * z50;
+	const z65 = 0.012314001688319899 * x50 - 0.020507696433477912 * y50 + 1.3303659366080753 * z50;
+	const rl = 3.2409699419045213 * x65 - 1.5373831775700935 * y65 - 0.4986107602930033 * z65;
+	const gl = -0.9692436362808798 * x65 + 1.8759675015077206 * y65 + 0.04155505740717561 * z65;
+	const bl = 0.05563007969699361 * x65 - 0.20397695888897657 * y65 + 1.0569715142428786 * z65;
+	return [
+		Math.round(srgbFromLinear(rl) * 255),
+		Math.round(srgbFromLinear(gl) * 255),
+		Math.round(srgbFromLinear(bl) * 255),
+		alpha
+	];
+}
+
 function formatRgba(rgba: Rgba): string {
 	const [r, g, b, a] = rgba;
 	if (a >= 0.9999) {
@@ -240,6 +268,20 @@ function parseColor(expr: string, vars: VarMap, depth = 0): Rgba | null {
 			];
 		}
 	}
+	const lm = t.match(/^lab\(([^()]+)\)$/);
+	if (lm) {
+		const parts = lm[1].split('/');
+		const comps = parts[0].trim().split(/\s+/);
+		if (comps.length >= 3) {
+			const L = parseColorNum(comps[0], 100);
+			const a = parseColorNum(comps[1], 125);
+			const b = parseColorNum(comps[2], 125);
+			const alpha = parts.length > 1 ? parseColorNum(parts[1]) : 1;
+			if (![L, a, b, alpha].some(Number.isNaN)) {
+				return labToRgbaTuple(L, a, b, alpha);
+			}
+		}
+	}
 	const rm = t.match(/^rgba?\(([^)]+)\)$/);
 	if (rm) {
 		const parts = rm[1]
@@ -398,9 +440,32 @@ function prefixDarkSelector(sel: string): string {
 	return [...new Set(parts)].join(',');
 }
 
+function stripModernColorSupports(css: string): string {
+	let out = '';
+	let i = 0;
+	while (i < css.length) {
+		const m = css.slice(i).match(/@supports\s*\(color:\s*(?:lab|lch|oklab|oklch)\([^)]*\)\)\s*\{/);
+		if (!m || m.index === undefined) {
+			out += css.slice(i);
+			break;
+		}
+		const start = i + m.index;
+		const open = start + m[0].length - 1;
+		const close = findMatchingBrace(css, open);
+		if (close === -1) {
+			out += css.slice(i);
+			break;
+		}
+		out += css.slice(i, start);
+		i = close + 1;
+	}
+	return out;
+}
+
 function extractVarsFromFiles(cssTexts: string[], lightVars: VarMap, darkVars: VarMap): void {
 	const re = /([^{};@]+)\{([^{}]+)\}/g;
-	for (const css of cssTexts) {
+	for (const rawCss of cssTexts) {
+		const css = stripModernColorSupports(rawCss);
 		let m: RegExpExecArray | null;
 		while ((m = re.exec(css)) !== null) {
 			const selParts = m[1].split(',').map((s) => s.trim());
