@@ -1161,12 +1161,19 @@ bool canonicalize_path(const char *path, std::string &resolved) {
   auto wpath = u8string_to_wstring(path);
   if (wpath.empty()) { return false; }
 
+#if defined(_WIN32_WINNT) && _WIN32_WINNT >= 0x0602
   CREATEFILE2_EXTENDED_PARAMETERS params{};
   params.dwSize = sizeof(params);
   params.dwFileFlags = FILE_FLAG_BACKUP_SEMANTICS; // Needed to open a directory
   auto h = ::CreateFile2(wpath.c_str(), 0,
                          FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
                          OPEN_EXISTING, &params);
+#else
+  auto h = ::CreateFileW(wpath.c_str(), 0,
+                         FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                         nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS,
+                         nullptr);
+#endif
   if (h == INVALID_HANDLE_VALUE) { return false; }
   auto guard = scope_exit([&]() { ::CloseHandle(h); });
 
@@ -1739,9 +1746,16 @@ bool mmap::open(const char *path) {
   auto wpath = u8string_to_wstring(path);
   if (wpath.empty()) { return false; }
 
+#if defined(_WIN32_WINNT) && _WIN32_WINNT >= 0x0602
   hFile_ =
       ::CreateFile2(wpath.c_str(), GENERIC_READ,
                     FILE_SHARE_READ | FILE_SHARE_WRITE, OPEN_EXISTING, NULL);
+#else
+  hFile_ =
+      ::CreateFileW(wpath.c_str(), GENERIC_READ,
+                    FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
+                    FILE_ATTRIBUTE_NORMAL, nullptr);
+#endif
 
   if (hFile_ == INVALID_HANDLE_VALUE) { return false; }
 
@@ -1753,8 +1767,15 @@ bool mmap::open(const char *path) {
   if (!fits_in_size_t(static_cast<uint64_t>(size.QuadPart))) { return false; }
   size_ = static_cast<size_t>(size.QuadPart);
 
+#if defined(_WIN32_WINNT) && _WIN32_WINNT >= 0x0602
   hMapping_ =
       ::CreateFileMappingFromApp(hFile_, NULL, PAGE_READONLY, size_, NULL);
+#else
+  const uint64_t size64 = static_cast<uint64_t>(size_);
+  hMapping_ = ::CreateFileMappingW(
+      hFile_, nullptr, PAGE_READONLY,
+      static_cast<DWORD>(size64 >> 32), static_cast<DWORD>(size64), nullptr);
+#endif
 
   // Special treatment for an empty file...
   if (hMapping_ == NULL && size_ == 0) {
@@ -1768,7 +1789,11 @@ bool mmap::open(const char *path) {
     return false;
   }
 
+#if defined(_WIN32_WINNT) && _WIN32_WINNT >= 0x0602
   addr_ = ::MapViewOfFileFromApp(hMapping_, FILE_MAP_READ, 0, 0);
+#else
+  addr_ = ::MapViewOfFile(hMapping_, FILE_MAP_READ, 0, 0, 0);
+#endif
 
   if (addr_ == nullptr) {
     close();
@@ -2234,8 +2259,7 @@ int getaddrinfo_with_timeout(const char *node, const char *service,
     return getaddrinfo(node, service, hints, res);
   }
 
-#ifdef _WIN32
-  // Windows-specific implementation using GetAddrInfoEx with overlapped I/O
+#if defined(_WIN32) && (!defined(_WIN32_WINNT) || _WIN32_WINNT >= 0x0602)
   OVERLAPPED overlapped = {};
   HANDLE event = CreateEventW(nullptr, TRUE, FALSE, nullptr);
   if (!event) { return EAI_FAIL; }

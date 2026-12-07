@@ -12,9 +12,9 @@
 #define CPPHTTPLIB_VERSION_NUM "0x004500"
 
 #ifdef _WIN32
-#if defined(_WIN32_WINNT) && _WIN32_WINNT < 0x0A00
+#if defined(_WIN32_WINNT) && _WIN32_WINNT < 0x0601
 #error                                                                         \
-    "cpp-httplib doesn't support Windows 8 or lower. Please use Windows 10 or later."
+    "cpp-httplib requires Windows 7 or later."
 #endif
 #endif
 
