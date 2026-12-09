@@ -5,6 +5,8 @@
 	import { buttonVariants } from '@ggml-org/llama-ui/ui/button';
 	import * as DropdownMenu from '@ggml-org/llama-ui/ui/dropdown-menu';
 	import * as Tooltip from '@ggml-org/llama-ui/ui/tooltip';
+	import { SlidersHorizontal } from '@lucide/svelte';
+	import { gaugePopup } from '#lib/components/app/chat/ChatForm/ChatFormContextGauge/gauge-popup.svelte.ts';
 	import {
 		DropdownMenuSearchable,
 		ModelId,
@@ -21,11 +23,12 @@
 	import { KeyboardKey, ServerModelStatus } from '#lib/enums/index.ts';
 	import type { UseModelsSelectorReturn } from '#lib/hooks/use-models-selector.svelte.ts';
 	import { ModelsService } from '#lib/services/models.service.ts';
-	import { modelsStore, uiStore } from '#lib/stores/index.ts';
+	import { contextStatsStore, modelsStore, uiStore } from '#lib/stores/index.ts';
 	import type { ModelOption, ModelRowDress, ModelSidecarBadge } from '#lib/types/models.js';
 	import type { ModelItem } from '#lib/utils/index.ts';
 	import {
 		chatFormCardAnchor,
+		formatParameters,
 		isDefaultOrgModel,
 		modelLoadFraction,
 		repoOf,
@@ -133,6 +136,18 @@
 
 		// let the menu finish closing before the models page takes focus
 		setTimeout(() => (onManageModels ? onManageModels() : uiStore.openModelsManager()), 0);
+	}
+
+	const currentContextLabel = $derived(
+		contextStatsStore.contextTotal !== null ? formatParameters(contextStatsStore.contextTotal) : null
+	);
+
+	function handleOpenContextGauge() {
+		open = false;
+
+		setTimeout(() => {
+			gaugePopup.open = true;
+		}, 0);
 	}
 </script>
 
@@ -264,6 +279,20 @@ manager's other entry points -->
 {#snippet pickerFooter()}
 	{#if showReasoning}
 		<ModelsSelectorReasoning />
+
+		{#if ms.isRouter && contextStatsStore.activeModelId}
+			<DropdownMenu.Group class="px-1.5">
+				<DropdownMenu.Item class="gap-2 p-2" onSelect={handleOpenContextGauge}>
+					<SlidersHorizontal class="size-icon-md shrink-0 text-muted-foreground" />
+
+					<span class="flex-1">Context window</span>
+
+					{#if currentContextLabel}
+						<span class="text-caption-lg text-muted-foreground">{currentContextLabel}</span>
+					{/if}
+				</DropdownMenu.Item>
+			</DropdownMenu.Group>
+		{/if}
 	{:else}
 		<!-- the same inset and padding as the rows above, so the foot reads as part of the list -->
 		<DropdownMenu.Group class="px-1.5">

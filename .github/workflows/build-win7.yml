@@ -277,56 +277,53 @@ jobs:
         shell: cmd
         run: |
           copy LICENSE .\build\bin\LICENSE
-          7z a -snl llama-win7-x64-v0.3.zip .\build\bin\llama-server.exe .\build\bin\llama-cli.exe .\build\bin\LICENSE
-          7z a -snl llama-win7-x64-all-v0.3.zip .\build\bin\*.exe .\build\bin\LICENSE
+          7z a -snl llama-win7-x64-v0.4.zip .\build\bin\llama-server.exe .\build\bin\llama-cli.exe .\build\bin\LICENSE
+          7z a -snl llama-win7-x64-all-v0.4.zip .\build\bin\*.exe .\build\bin\LICENSE
 
       - name: Upload Essential Artifact
         uses: actions/upload-artifact@v7
         with:
-          name: llama-win7-x64-v0.3
-          path: llama-win7-x64-v0.3.zip
+          name: llama-win7-x64-v0.4
+          path: llama-win7-x64-v0.4.zip
           archive: false
 
       - name: Upload All EXEs Artifact
         uses: actions/upload-artifact@v7
         with:
-          name: llama-win7-x64-all-v0.3
-          path: llama-win7-x64-all-v0.3.zip
+          name: llama-win7-x64-all-v0.4
+          path: llama-win7-x64-all-v0.4.zip
           archive: false
 
-      - name: Publish Release v0.3
+      - name: Publish Release v0.4
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           cat << 'EOF' > release-notes.md
-          ## Windows 7 SP1 x64 Release (v0.3)
+          ## Windows 7 SP1 x64 Release (v0.4)
 
           Standalone static MINGW64 build of `llama.cpp` ported for **Windows 7 SP1 (64-bit)** and **Chrome 109**.
 
-          ### What's new in v0.3
+          ### What's new in v0.4
 
-          - **Automatic low-RAM Windows tuning (`<= 6 GiB` RAM)**: On Windows systems with 6 GiB or less physical RAM (such as 4 GB Windows 7 laptops), `llama-server.exe` and `llama-cli.exe` now automatically default to:
-            - `--no-repack` (`mmap`-backed file weights instead of duplicating ~1.5 GB into Private Working Set / `CPU_REPACK` heap)
-            - `-c 2048` context cap (instead of model-trained 131K+ context), `-b 512 -ub 256`, `-cram 0`, `-ctxcp 2`
-            - `-np 1` slot and `--models-max 1` (router mode unloads the previous model cleanly before loading a new one)
-            All flags remain overridable on the command line (including `-ctk q8_0 -ctv q8_0 -fa on` to further shrink KV cache when supported by the model).
-          - **Accurate CPU-only host RAM fitting**: Fixed `common_params_fit_impl` on Windows CPU-only hosts (`nd == 0`) to check `GlobalMemoryStatusEx().ullAvailPhys` (actual available RAM) instead of `ullTotalPhys`.
+          - **Live Context Window slider in Llama Chat**: Open the **Context** dial (or click **Context window** at the bottom of the model menu) in router mode (`--models-dir` / `--models-preset`) to slide `ctx-size` (`512` up to the model's trained context length) and reload or load the active model with the new context size right from the UI without restarting `llama-server.exe`.
+          - **Router per-load `n_ctx` support**: `POST /models/load` now accepts an optional bounded `n_ctx` (`256..1048576`) override per model instance, updating that model's runtime preset cleanly.
+          - *(From v0.3)* **Automatic low-RAM Windows tuning (`<= 6 GiB` RAM)** (`--no-repack`, `-c 2048`, `-b 512 -ub 256`, `-cram 0`, `-ctxcp 2`, `-np 1`, `--models-max 1`) and accurate `ullAvailPhys` fitting in `common/fit.cpp`.
 
           ### Which file should I download?
 
-          - **`llama-win7-x64-v0.3.zip`** (~22.4 MiB) - **Recommended** if you only need the essentials: `llama-server.exe`, `llama-cli.exe`, and `LICENSE`.
-          - **`llama-win7-x64-all-v0.3.zip`** (~127 MiB) - Full archive with all 23 compiled `.exe` executables (`llama-bench.exe`, `llama-quantize.exe`, `llama-mtmd-cli.exe`, `ggml-rpc-server.exe`, etc.) and `LICENSE`.
+          - **`llama-win7-x64-v0.4.zip`** (~22.4 MiB) - **Recommended** if you only need the essentials: `llama-server.exe`, `llama-cli.exe`, and `LICENSE`.
+          - **`llama-win7-x64-all-v0.4.zip`** (~127 MiB) - Full archive with all 23 compiled `.exe` executables (`llama-bench.exe`, `llama-quantize.exe`, `llama-mtmd-cli.exe`, `ggml-rpc-server.exe`, etc.) and `LICENSE`.
 
           ### Requirements
 
           - **OS**: Windows 7 SP1 (64-bit)
           - **CPU**: x64 processor with `SSE4.2`, `AVX`, `F16C`, `FMA`, `AVX2`, and `BMI2` (Intel Haswell / 4th-gen Core or newer)
-          - **Browser (for Web UI)**: **r3dfox** (`Eclipse-Community/r3dfox`, lighter RAM footprint on Win7) or Chrome 109
+          - **Browser (for Web UI)**: **r3dfox / Plasmafox** (`Eclipse-Community/r3dfox`, lighter RAM footprint on Win7) or Chrome 109
 
           ### Quick start
 
-          Extract `llama-win7-x64-v0.3.zip` and run from Command Prompt (`cmd.exe`):
+          Extract `llama-win7-x64-v0.4.zip` and run from Command Prompt (`cmd.exe`):
 
           ```bat
           :: Start the Web UI + OpenAI-compatible HTTP server
@@ -349,12 +346,12 @@ jobs:
           - **Crash & startup diagnostic logs**: Each run writes a synchronous `<exe_stem>-diag.log` (e.g. `llama-server-diag.log`, `llama-cli-diag.log`) next to the `.exe` with OS version, CPU SIMD/AVX state, RAM, loaded CRT, backtraces, and exception details if a crash occurs.
           EOF
 
-          if gh release view v0.3 >/dev/null 2>&1; then
-            gh release upload v0.3 llama-win7-x64-v0.3.zip llama-win7-x64-all-v0.3.zip --clobber
-            gh release edit v0.3 --title "v0.3 - Windows 7 x64" --notes-file release-notes.md
+          if gh release view v0.4 >/dev/null 2>&1; then
+            gh release upload v0.4 llama-win7-x64-v0.4.zip llama-win7-x64-all-v0.4.zip --clobber
+            gh release edit v0.4 --title "v0.4 - Windows 7 x64" --notes-file release-notes.md
           else
-            gh release create v0.3 llama-win7-x64-v0.3.zip llama-win7-x64-all-v0.3.zip \
+            gh release create v0.4 llama-win7-x64-v0.4.zip llama-win7-x64-all-v0.4.zip \
               --target "${{ github.sha }}" \
-              --title "v0.3 - Windows 7 x64" \
+              --title "v0.4 - Windows 7 x64" \
               --notes-file release-notes.md
           fi

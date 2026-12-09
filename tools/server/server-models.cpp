@@ -1241,6 +1241,10 @@ void server_models::load(const std::string & name, const load_options & opts) {
     {
         SRV_INF("spawning server instance with name=%s on port %d\n", inst.meta.name.c_str(), inst.meta.port);
 
+        if (opts.role == SERVER_ROLE_INSTANCE && opts.n_ctx.has_value()) {
+            inst.meta.preset.set_option(ctx_preset, "LLAMA_ARG_CTX_SIZE", std::to_string(*opts.n_ctx));
+        }
+
         inst.meta.update_args(ctx_preset, bin_path); // render args
 
         std::vector<std::string> child_args = inst.meta.args; // copy
@@ -2206,7 +2210,20 @@ void server_models_routes::init_routes() {
             res_err(res, format_error_response("model is already running", ERROR_TYPE_INVALID_REQUEST));
             return res;
         }
-        models.load(meta->name);
+        server_models::load_options load_opts;
+        if (body.contains("n_ctx") && !body["n_ctx"].is_null()) {
+            if (!body["n_ctx"].is_number_integer()) {
+                res_err(res, format_error_response("n_ctx must be an integer", ERROR_TYPE_INVALID_REQUEST));
+                return res;
+            }
+            const int64_t n_ctx_val = body["n_ctx"].get<int64_t>();
+            if (n_ctx_val < 256 || n_ctx_val > 1048576) {
+                res_err(res, format_error_response("n_ctx must be between 256 and 1048576", ERROR_TYPE_INVALID_REQUEST));
+                return res;
+            }
+            load_opts.n_ctx = static_cast<int>(n_ctx_val);
+        }
+        models.load(meta->name, load_opts);
         res_ok(res, {{"success", true}});
         return res;
     };

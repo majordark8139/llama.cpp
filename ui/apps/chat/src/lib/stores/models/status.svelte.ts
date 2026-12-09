@@ -198,6 +198,8 @@ export class ModelStatusManager {
 
 		return result;
 	});
+	/** Models currently unloading and reloading with updated settings. */
+	private reloadingStates = new SvelteMap<string, boolean>();
 	// /models/sse feed state, the single source of truth for status and load progress
 	private statusAbort: AbortController | null = null;
 
@@ -499,16 +501,19 @@ export class ModelStatusManager {
 	}
 
 	isOperationInProgress(modelId: string): boolean {
-		return this.loadingStates.get(modelId) ?? false;
+		return (
+			(this.loadingStates.get(modelId) ?? false) || (this.reloadingStates.get(modelId) ?? false)
+		);
 	}
 
-	async load(modelId: string): Promise<void> {
+	async load(modelId: string, nCtx?: number): Promise<void> {
 		if (this.host.isModelLoaded(modelId)) return;
 
 		if (this.loadingStates.get(modelId)) return;
 
 		this.loadingStates.set(modelId, true);
 		this.host.error = null;
+		this.host.props.invalidateModelProps(modelId);
 
 		// the feed drives completion, so it must be live before the request
 		this.subscribe();
@@ -518,8 +523,9 @@ export class ModelStatusManager {
 		reachedLoaded.catch(() => {});
 
 		try {
-			await ModelsService.load(modelId);
+			await ModelsService.load(modelId, undefined, nCtx);
 			await reachedLoaded;
+			void this.host.fetchRouterModels();
 			toast.success(`Model loaded: ${this.host.toDisplayName(modelId)}`);
 		} catch (error) {
 			this.rejectStatus(modelId, error instanceof Error ? error : new Error('load failed'));
@@ -577,6 +583,26 @@ export class ModelStatusManager {
 			}
 
 			toast.error(`Failed to pause: ${model}`);
+		}
+	}
+
+	/** Unload if currently running, then load the model with a new context window size. */
+	async reloadWithContext(modelId: string, nCtx: number): Promise<void> {
+		if (!serverStore.isRouterMode) return;
+
+		if (this.isOperationInProgress(modelId)) return;
+
+		this.reloadingStates.set(modelId, true);
+
+		try {
+			if (this.host.isModelLoaded(modelId)) {
+				await this.unload(modelId);
+			}
+
+			this.host.props.invalidateModelProps(modelId);
+			await this.load(modelId, nCtx);
+		} finally {
+			this.reloadingStates.delete(modelId);
 		}
 	}
 
@@ -777,6 +803,8 @@ export class ModelStatusManager {
 
 		if (status === ServerModelStatus.LOADED) {
 			void this.host.props.updateModelModalities(model);
+		} else if (status === ServerModelStatus.UNLOADED) {
+			this.host.props.invalidateModelProps(model);
 		}
 
 		const failed =

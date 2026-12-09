@@ -272,6 +272,11 @@ export class ModelPropsManager {
 		];
 	}
 
+	invalidateModelProps(modelId: string): void {
+		this.cache.delete(modelId);
+		this.cacheVersion++;
+	}
+
 	isModelPropsFetching(modelId: string): boolean {
 		return this.fetching.has(modelId);
 	}

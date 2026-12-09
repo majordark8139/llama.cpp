@@ -1,14 +1,16 @@
 <script lang="ts">
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import { Loader2 } from '@lucide/svelte';
+	import { formatParameters } from '#lib/utils/formatters.ts';
 
 	interface Props {
 		modelId: string | null;
 		isLoading: boolean;
 		onLoad: () => void;
+		targetCtx?: number | null;
 	}
 
-	let { isLoading, modelId, onLoad }: Props = $props();
+	let { isLoading, modelId, onLoad, targetCtx = null }: Props = $props();
 </script>
 
 {#if modelId !== null && !isLoading}
@@ -17,7 +19,9 @@
 	>
 		<span>Available context size is only visible once the model is loaded.</span>
 
-		<Button class="self-start" onclick={onLoad} size="sm" variant="outline">Load model</Button>
+		<Button class="self-start" onclick={onLoad} size="sm" variant="outline">
+			{targetCtx !== null ? `Load (${formatParameters(targetCtx)})` : 'Load model'}
+		</Button>
 	</div>
 {:else if isLoading}
 	<div

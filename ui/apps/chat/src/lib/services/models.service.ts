@@ -153,11 +153,19 @@ export class ModelsService {
 	 * @param extraArgs - Optional additional arguments to pass to the model instance
 	 * @returns Load response from the server
 	 */
-	static async load(modelId: string, extraArgs?: string[]): Promise<ApiModelsLoadResponse> {
-		const payload: { model: string; extra_args?: string[] } = { model: modelId };
+	static async load(
+		modelId: string,
+		extraArgs?: string[],
+		nCtx?: number
+	): Promise<ApiModelsLoadResponse> {
+		const payload: { model: string; extra_args?: string[]; n_ctx?: number } = { model: modelId };
 
 		if (extraArgs && extraArgs.length > 0) {
 			payload.extra_args = extraArgs;
+		}
+
+		if (typeof nCtx === 'number') {
+			payload.n_ctx = nCtx;
 		}
 
 		return apiPost<ApiModelsLoadResponse>(API_MODELS.LOAD, payload);

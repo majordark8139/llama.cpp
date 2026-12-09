@@ -1,3 +1,9 @@
+import {
+	CLI_FLAGS,
+	CONTEXT_WINDOW_FALLBACK_MAX_TOKENS,
+	CONTEXT_WINDOW_MIN_TOKENS,
+	CONTEXT_WINDOW_STOPS
+} from '#lib/constants/index.ts';
 import { ColorLevel, MessageRole } from '#lib/enums/index.ts';
 import type { ApiProcessingState, DatabaseMessage } from '#lib/types/index.ts';
 
@@ -93,4 +99,69 @@ export function hasProcessedTokens(
 	const liveOutputTokens = liveState.outputTokensUsed ?? 0;
 
 	return livePromptTokens > 0 || liveOutputTokens > 0;
+}
+
+/**
+ * Parse the last configured context size (`--ctx-size` / `-c`) from a router model's args.
+ */
+export function parseConfiguredContextSize(args?: string[]): number | null {
+	if (!args || args.length === 0) return null;
+
+	let parsed: number | null = null;
+
+	for (let i = 0; i < args.length; i++) {
+		const arg = args[i];
+
+		let raw: string | null = null;
+
+		if (arg === CLI_FLAGS.CTX_SIZE || arg === CLI_FLAGS.CTX_SIZE_SHORT) {
+			if (i + 1 < args.length) {
+				raw = args[i + 1];
+				i++;
+			}
+		} else if (arg.startsWith(`${CLI_FLAGS.CTX_SIZE}=`)) {
+			raw = arg.slice(CLI_FLAGS.CTX_SIZE.length + 1);
+		} else if (arg.startsWith(`${CLI_FLAGS.CTX_SIZE_SHORT}=`)) {
+			raw = arg.slice(CLI_FLAGS.CTX_SIZE_SHORT.length + 1);
+		}
+
+		if (raw !== null) {
+			const value = Number(raw);
+
+			if (Number.isInteger(value) && value >= CONTEXT_WINDOW_MIN_TOKENS) {
+				parsed = value;
+			}
+		}
+	}
+
+	return parsed;
+}
+
+/**
+ * Build sorted stepped stops for the context window slider, clamped to the model's max context.
+ */
+export function buildContextWindowStops(
+	maxCtx: number | null | undefined,
+	currentCtx?: number | null
+): number[] {
+	const hasKnownMax =
+		typeof maxCtx === 'number' && Number.isFinite(maxCtx) && maxCtx >= CONTEXT_WINDOW_MIN_TOKENS;
+	const validCurrent =
+		typeof currentCtx === 'number' &&
+		Number.isFinite(currentCtx) &&
+		currentCtx >= CONTEXT_WINDOW_MIN_TOKENS
+			? Math.floor(currentCtx)
+			: null;
+	const upperBound = hasKnownMax
+		? Math.max(Math.floor(maxCtx), validCurrent ?? 0)
+		: Math.max(CONTEXT_WINDOW_FALLBACK_MAX_TOKENS, validCurrent ?? 0);
+	const stops = new Set<number>(CONTEXT_WINDOW_STOPS.filter((stop) => stop <= upperBound));
+
+	if (hasKnownMax) stops.add(Math.floor(maxCtx));
+
+	if (validCurrent !== null) stops.add(validCurrent);
+
+	if (stops.size === 0) stops.add(upperBound);
+
+	return [...stops].sort((a, b) => a - b);
 }

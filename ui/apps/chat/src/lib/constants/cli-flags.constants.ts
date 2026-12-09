@@ -1,6 +1,8 @@
 export const CLI_FLAGS = {
 	AGENT: '--agent',
 	API_KEY: '--api-key',
+	CTX_SIZE: '--ctx-size',
+	CTX_SIZE_SHORT: '-c',
 	MCP_PROXY: '--ui-mcp-proxy',
 	/** Multimodal projector path; unlocks vision/audio for the model. */
 	MMPROJ: '--mmproj',

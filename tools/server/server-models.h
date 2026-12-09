@@ -347,6 +347,7 @@ public:
         // the partial files the download plan writes
         std::vector<std::string>             sidecars;
         std::vector<common_download_partial> partials;
+        std::optional<int>                   n_ctx = std::nullopt;
     };
 
     // load and unload model instances
