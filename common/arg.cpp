@@ -12,6 +12,7 @@
 #include "sampling.h"
 #include "speculative.h"
 #include "preset.h"
+#include "win32-diag.h"
 
 #include <algorithm>
 #include <cinttypes>
@@ -1399,6 +1400,25 @@ common_params_context common_params_parser_init(common_params & params, llama_ex
         params.sampling.penalty_repeat = 1.05f;
         params.sampling.penalty_last_n = -1;
     }
+
+#ifdef _WIN32
+    // On <= 6 GiB Windows hosts, keep weights mmap-backed and cap context/cache buffers to avoid swap thrashing
+    const uint64_t total_phys = win32_diag_total_phys_bytes();
+    if (total_phys > 0 && total_phys <= 6ULL * 1024ULL * 1024ULL * 1024ULL) {
+        params.no_extra_bufts     = true;
+        params.n_ctx              = 2048;
+        params.fit_params_min_ctx = 2048;
+        std::fill(params.fit_params_target.begin(), params.fit_params_target.end(), 512ULL * 1024ULL * 1024ULL);
+        params.n_batch            = 512;
+        params.n_ubatch           = 256;
+        params.cache_ram_mib      = 0;
+        params.n_ctx_checkpoints  = 2;
+        if (ex == LLAMA_EXAMPLE_SERVER) {
+            params.n_parallel = 1;
+            params.models_max = 1;
+        }
+    }
+#endif
 
     params.use_color = tty_can_use_colors();
 

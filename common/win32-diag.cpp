@@ -567,4 +567,10 @@ const char * win32_diag_log_path() {
     return g_log_path_utf8;
 }
 
+uint64_t win32_diag_total_phys_bytes() {
+    MEMORYSTATUSEX ms = {};
+    ms.dwLength = sizeof(ms);
+    return GlobalMemoryStatusEx(&ms) ? static_cast<uint64_t>(ms.ullTotalPhys) : 0;
+}
+
 #endif // _WIN32

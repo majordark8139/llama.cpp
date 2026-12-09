@@ -25,6 +25,7 @@ The main goal of `llama.cpp` is to enable LLM (and MLLM) inference with minimal 
 
 - **Windows 7 SP1 static MINGW64 build**: Links only inbox Windows 7 DLLs (`advapi32.dll`, `bcrypt.dll`, `crypt32.dll`, `kernel32.dll`, `msvcrt.dll`, `ntdll.dll`, `ws2_32.dll`) via `_WIN32_WINNT=0x0601`. Verified across all 23 binaries in CI.
 - **Win32 & CRT compatibility fixes**: Replaced Win8+ file/address APIs in [`vendor/cpp-httplib`](vendor/cpp-httplib/httplib.cpp) (`CreateFile2`, `CreateFileMappingFromApp`, `MapViewOfFileFromApp`, `GetAddrInfoExCancel`) with Windows 7 equivalents, and fixed `_O_U8TEXT` stdin crashes on `msvcrt.dll` in [`common/console.cpp`](common/console.cpp).
+- **Low-RAM Windows tuning (`<= 6 GiB` RAM)**: On Windows systems with 6 GiB or less physical RAM (e.g. 4 GB Windows 7 laptops), defaults to `--no-repack` (`mmap`-backed weights instead of duplicating weights into private heap), `-c 2048`, `-b 512 -ub 256`, `-cram 0`, `-np 1`, `--models-max 1`, and fixes [`common/fit.cpp`](common/fit.cpp) CPU-only fitting to use `ullAvailPhys` instead of total installed RAM. All flags remain overridable on CLI.
 - **Chrome 109 Web UI compatibility & OLED black mode**: Added [`vite-plugin-chrome109.ts`](ui/apps/chat/scripts/vite-plugin-chrome109.ts) and polyfills in [`app.html`](ui/apps/chat/src/app.html) to downlevel CSS (`oklch`, `oklab`, `color-mix`, `log()` curves, gradient color spaces) and polyfill `Promise.withResolvers`, `Promise.try`, `URL.parse`, and `URL.canParse` so Llama Chat renders cleanly in Chrome 109, plus an **OLED black mode** toggle in Display settings (`#000000` backgrounds).
 - **Startup & crash diagnostic logging**: Added [`common/win32-diag.cpp`](common/win32-diag.cpp), which writes a synchronous `<exe_stem>-diag.log` file next to the executable recording OS version, CPU SIMD/AVX state, RAM, loaded CRT, backtraces, and exception details on launch failures or crashes.
 
@@ -34,13 +35,13 @@ The main goal of `llama.cpp` is to enable LLM (and MLLM) inference with minimal 
 
 - **OS**: Windows 7 SP1 (64-bit)
 - **CPU**: x64 processor with `SSE4.2`, `AVX`, `F16C`, `FMA`, `AVX2`, and `BMI2` (Intel Haswell 4th-gen Core or newer, e.g. i3-4005U+)
-- **Browser** (for the built-in Web UI): Chrome 109+ (other Chromium/Firefox versions supporting ES2022 also work)
+- **Browser** (for the built-in Web UI): [r3dfox](https://github.com/Eclipse-Community/r3dfox/releases) (lightweight Firefox fork for Windows 7) or Chrome 109+
 
 ### Download & Run
 
 Download from the [Releases page](https://github.com/majordark8139/llama.cpp/releases/latest):
-- **Recommended (`llama-win7-x64-v0.2.zip`, ~22.4 MiB)**: Contains `llama-server.exe`, `llama-cli.exe`, and `LICENSE`.
-- **Full bundle (`llama-win7-x64-all-v0.2.zip`, ~127 MiB)**: Contains all 23 compiled `.exe` tools (`llama-bench.exe`, `llama-quantize.exe`, `llama-mtmd-cli.exe`, `ggml-rpc-server.exe`, etc.) and `LICENSE`.
+- **Recommended (`llama-win7-x64-v0.3.zip`, ~22.4 MiB)**: Contains `llama-server.exe`, `llama-cli.exe`, and `LICENSE`.
+- **Full bundle (`llama-win7-x64-all-v0.3.zip`, ~127 MiB)**: Contains all 23 compiled `.exe` tools (`llama-bench.exe`, `llama-quantize.exe`, `llama-mtmd-cli.exe`, `ggml-rpc-server.exe`, etc.) and `LICENSE`.
 
 Extract the zip and run from Command Prompt (`cmd.exe`):
 
